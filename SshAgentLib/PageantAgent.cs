@@ -2,6 +2,7 @@
 // Copyright (c) 2012-2015,2022 David Lechner <david@lechnology.com>
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
@@ -409,6 +410,13 @@ namespace dlech.SshAgentLib
 
         public void StartWindowsOpenSshPipe()
         {
+            StartWindowsOpenSshPipe(null);
+        }
+
+        public void StartWindowsOpenSshPipe(
+            IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids
+        )
+        {
             if (disposed)
             {
                 throw new ObjectDisposedException(null);
@@ -419,7 +427,10 @@ namespace dlech.SshAgentLib
                 return;
             }
 
-            opensshPipe = new WindowsOpenSshPipe(ConnectionHandler);
+            opensshPipe = new WindowsOpenSshPipe(
+                ConnectionHandler,
+                additionalAllowedIdentitySids
+            );
         }
 
         public void StopWindowsOpenSshPipe()

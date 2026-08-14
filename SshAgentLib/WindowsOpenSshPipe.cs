@@ -26,6 +26,7 @@ namespace dlech.SshAgentLib
 
         private readonly CancellationTokenSource cancelSource;
         private readonly List<Task> listenerTasks = new List<Task>();
+        private readonly SecurityIdentifier[] allowedIdentitySids;
 
         /// <summary>
         /// Creates a new Windows OpenSSH Agent pipe.
@@ -37,15 +38,82 @@ namespace dlech.SshAgentLib
         /// Thrown if the pipe file path is already in use.
         /// </exception>
         public WindowsOpenSshPipe(ConnectionHandler connectionHandler)
+            : this(connectionHandler, null)
+        {
+        }
+
+        /// <summary>
+        /// Creates a new Windows OpenSSH Agent pipe.
+        /// </summary>
+        /// <param name="connectionHandler">
+        /// A callback for handling client connections.
+        /// </param>
+        /// <param name="additionalAllowedIdentitySids">
+        /// Additional Windows users or groups that are allowed to access the pipe.
+        /// The current user is always allowed.
+        /// </param>
+        /// <exception cref="PageantRunningException">
+        /// Thrown if the pipe file path is already in use.
+        /// </exception>
+        public WindowsOpenSshPipe(
+            ConnectionHandler connectionHandler,
+            IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids
+        )
         {
             if (File.Exists($"//./pipe/{agentPipeId}"))
             {
                 throw new PageantRunningException();
             }
 
+            allowedIdentitySids = GetAllowedIdentitySids(additionalAllowedIdentitySids);
             cancelSource = new CancellationTokenSource();
             listenerTasks.Add(RunListenerAsync(connectionHandler, cancelSource.Token));
             Debug.WriteLine("Started new Windows OpenSSH Pipe");
+        }
+
+        internal static SecurityIdentifier[] GetAllowedIdentitySids(
+            IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids
+        )
+        {
+            var allowedSids = new HashSet<SecurityIdentifier>
+            {
+                WindowsIdentity.GetCurrent().User,
+            };
+
+            if (additionalAllowedIdentitySids != null)
+            {
+                foreach (var sid in additionalAllowedIdentitySids)
+                {
+                    if (sid != null)
+                    {
+                        allowedSids.Add(sid);
+                    }
+                }
+            }
+
+            var result = new SecurityIdentifier[allowedSids.Count];
+            allowedSids.CopyTo(result);
+            return result;
+        }
+
+        internal static PipeSecurity CreatePipeSecurity(
+            IEnumerable<SecurityIdentifier> allowedIdentitySids
+        )
+        {
+            var security = new PipeSecurity();
+
+            foreach (var sid in allowedIdentitySids)
+            {
+                security.AddAccessRule(
+                    new PipeAccessRule(
+                        sid,
+                        PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance,
+                        AccessControlType.Allow
+                    )
+                );
+            }
+
+            return security;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -59,18 +127,10 @@ namespace dlech.SshAgentLib
             CancellationToken cancellationToken
         )
         {
-            var security = new PipeSecurity();
-
-            // Limit access to the current user. This also has the effect
-            // of allowing non-elevated processes to access the agent when
-            // it is running as an elevated process.
-            security.AddAccessRule(
-                new PipeAccessRule(
-                    WindowsIdentity.GetCurrent().User,
-                    PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance,
-                    AccessControlType.Allow
-                )
-            );
+            // The current user is always included. This also has the effect of
+            // allowing non-elevated processes to access the agent when it is
+            // running as an elevated process.
+            var security = CreatePipeSecurity(allowedIdentitySids);
 
             using (
                 var server = new NamedPipeServerStream(

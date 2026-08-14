@@ -3,6 +3,8 @@
 
 using System.IO;
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using dlech.SshAgentLib;
 using NUnit.Framework;
@@ -14,6 +16,48 @@ namespace dlech.SshAgentLibTests
     {
         private const string pipeName = "openssh-ssh-agent";
         private const string pipePath = "//./pipe/openssh-ssh-agent";
+
+        [Test]
+        public void TestPipeSecurityIncludesCurrentAndAdditionalIdentities()
+        {
+            var currentUserSid = WindowsIdentity.GetCurrent().User;
+            var additionalSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+            var allowedSids = WindowsOpenSshPipe.GetAllowedIdentitySids(
+                new[] { additionalSid, additionalSid, currentUserSid }
+            );
+
+            Assert.That(allowedSids, Has.Length.EqualTo(2));
+            CollectionAssert.Contains(allowedSids, currentUserSid);
+            CollectionAssert.Contains(allowedSids, additionalSid);
+
+            var security = WindowsOpenSshPipe.CreatePipeSecurity(allowedSids);
+            var rules = security.GetAccessRules(
+                true,
+                false,
+                typeof(SecurityIdentifier)
+            );
+
+            Assert.That(rules, Has.Count.EqualTo(2));
+            foreach (PipeAccessRule rule in rules)
+            {
+                Assert.That(rule.AccessControlType, Is.EqualTo(AccessControlType.Allow));
+                Assert.That(
+                    rule.PipeAccessRights,
+                    Is.EqualTo(
+                        PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance
+                    )
+                );
+            }
+        }
+
+        [Test]
+        public void TestPipeSecurityDefaultsToCurrentUserOnly()
+        {
+            var allowedSids = WindowsOpenSshPipe.GetAllowedIdentitySids(null);
+
+            Assert.That(allowedSids, Has.Length.EqualTo(1));
+            Assert.That(allowedSids[0], Is.EqualTo(WindowsIdentity.GetCurrent().User));
+        }
 
         [Test, NonParallelizable]
         public void TestMultipleInstancesThrowsException()
