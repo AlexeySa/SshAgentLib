@@ -67,16 +67,13 @@ namespace dlech.SshAgentLib.WinForms
 
             dataGridView.HandleCreated += DataGridView_HandleCreated;
 
-            if (Type.GetType("Mono.Runtime") != null)
-            {
-                addKeyButton.ImageScaling = ToolStripItemImageScaling.None;
-                removeKeyButton.ImageScaling = ToolStripItemImageScaling.None;
-                removeAllKeysButton.ImageScaling = ToolStripItemImageScaling.None;
-                refreshAgentButton.ImageScaling = ToolStripItemImageScaling.None;
-                lockAgentButton.ImageScaling = ToolStripItemImageScaling.None;
-                unlockAgentButton.ImageScaling = ToolStripItemImageScaling.None;
-                copyPublicKeyButton.ImageScaling = ToolStripItemImageScaling.None;
-            }
+            addKeyButton.ImageScaling = ToolStripItemImageScaling.None;
+            removeKeyButton.ImageScaling = ToolStripItemImageScaling.None;
+            removeAllKeysButton.ImageScaling = ToolStripItemImageScaling.None;
+            refreshAgentButton.ImageScaling = ToolStripItemImageScaling.None;
+            lockAgentButton.ImageScaling = ToolStripItemImageScaling.None;
+            unlockAgentButton.ImageScaling = ToolStripItemImageScaling.None;
+            copyPublicKeyButton.ImageScaling = ToolStripItemImageScaling.None;
         }
 
         private void DataGridView_HandleCreated(object sender, EventArgs e)
