@@ -49,5 +49,24 @@ namespace dlech.SshAgentLibTests
                 Assert.That(MsysSocket.TestFile(path), Is.True);
             }
         }
+
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void TestFilePermissionInheritance(
+            bool inheritFilePermissions,
+            bool expectedAccessRulesProtected
+        )
+        {
+            var path = Path.GetTempFileName();
+            File.Delete(path);
+
+            using (var socket = new MsysSocket(path, inheritFilePermissions))
+            {
+                Assert.That(
+                    File.GetAccessControl(path).AreAccessRulesProtected,
+                    Is.EqualTo(expectedAccessRulesProtected)
+                );
+            }
+        }
     }
 }

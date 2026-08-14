@@ -50,6 +50,22 @@ namespace dlech.SshAgentLibTests
             Assert.That(!File.Exists(testPath), "Disposing pipe should remove file.");
         }
 
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void TestFilePermissionInheritance(
+            bool inheritFilePermissions,
+            bool expectedAccessRulesProtected
+        )
+        {
+            using (new WslSocket(testPath, (s, p) => { }, inheritFilePermissions))
+            {
+                Assert.That(
+                    File.GetAccessControl(testPath).AreAccessRulesProtected,
+                    Is.EqualTo(expectedAccessRulesProtected)
+                );
+            }
+        }
+
         [Test, NonParallelizable]
         public void TestThatSequentialConnectionsWork()
         {

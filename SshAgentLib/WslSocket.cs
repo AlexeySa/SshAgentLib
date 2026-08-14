@@ -34,6 +34,27 @@ namespace dlech.SshAgentLib
         /// The callback that will be used to service client connetions.
         /// </param>
         public WslSocket(string path, ConnectionHandlerFunc connectionHandler)
+            : this(path, connectionHandler, false)
+        {
+        }
+
+        /// <summary>
+        /// Create new "unix domain" socket for use with WSL.
+        /// </summary>
+        /// <param name="path">
+        /// The name of the file to use for the socket.
+        /// </param>
+        /// <param name="connectionHandler">
+        /// The callback that will be used to service client connetions.
+        /// </param>
+        /// <param name="inheritFilePermissions">
+        /// When true, keep the file permissions inherited from the parent directory.
+        /// </param>
+        public WslSocket(
+            string path,
+            ConnectionHandlerFunc connectionHandler,
+            bool inheritFilePermissions
+        )
         {
             var socket = new Socket(
                 AddressFamily.Unix,
@@ -53,18 +74,21 @@ namespace dlech.SshAgentLib
                     throw new PageantRunningException();
                 }
 
-                var fileSecurity = File.GetAccessControl(path);
-                // This turns off ACL inheritance and removes all inherited rules
-                fileSecurity.SetAccessRuleProtection(true, false);
-                // We are left with no permissions at all, so we have to add them
-                // back for the current user
-                var userOnlyRule = new FileSystemAccessRule(
-                    WindowsIdentity.GetCurrent().User,
-                    FileSystemRights.FullControl,
-                    AccessControlType.Allow
-                );
-                fileSecurity.SetAccessRule(userOnlyRule);
-                File.SetAccessControl(path, fileSecurity);
+                if (!inheritFilePermissions)
+                {
+                    var fileSecurity = File.GetAccessControl(path);
+                    // This turns off ACL inheritance and removes all inherited rules
+                    fileSecurity.SetAccessRuleProtection(true, false);
+                    // We are left with no permissions at all, so we have to add them
+                    // back for the current user
+                    var userOnlyRule = new FileSystemAccessRule(
+                        WindowsIdentity.GetCurrent().User,
+                        FileSystemRights.FullControl,
+                        AccessControlType.Allow
+                    );
+                    fileSecurity.SetAccessRule(userOnlyRule);
+                    File.SetAccessControl(path, fileSecurity);
+                }
 
                 socket.Listen(5);
 

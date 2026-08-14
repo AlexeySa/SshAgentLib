@@ -49,5 +49,24 @@ namespace dlech.SshAgentLibTests
                 Assert.That(CygwinSocket.TestFile(path), Is.False);
             }
         }
+
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void TestFilePermissionInheritance(
+            bool inheritFilePermissions,
+            bool expectedAccessRulesProtected
+        )
+        {
+            var path = Path.GetTempFileName();
+            File.Delete(path);
+
+            using (var socket = new CygwinSocket(path, inheritFilePermissions))
+            {
+                Assert.That(
+                    File.GetAccessControl(path).AreAccessRulesProtected,
+                    Is.EqualTo(expectedAccessRulesProtected)
+                );
+            }
+        }
     }
 }

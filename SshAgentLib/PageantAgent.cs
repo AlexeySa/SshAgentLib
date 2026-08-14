@@ -240,6 +240,19 @@ namespace dlech.SshAgentLib
         /// <param name="path">The path to the socket file that will be created.</param>
         public void StartCygwinSocket(string path)
         {
+            StartCygwinSocket(path, false);
+        }
+
+        /// <summary>
+        /// Starts a cygwin style socket that can be used by the ssh program
+        /// that comes with cygwin.
+        /// </summary>
+        /// <param name="path">The path to the socket file that will be created.</param>
+        /// <param name="inheritFilePermissions">
+        /// When true, keep the file permissions inherited from the parent directory.
+        /// </param>
+        public void StartCygwinSocket(string path, bool inheritFilePermissions)
+        {
             if (disposed)
             {
                 throw new ObjectDisposedException(null);
@@ -258,7 +271,10 @@ namespace dlech.SshAgentLib
                 File.Delete(path);
             }
 
-            cygwinSocket = new CygwinSocket(path) { ConnectionHandler = ConnectionHandler };
+            cygwinSocket = new CygwinSocket(path, inheritFilePermissions)
+            {
+                ConnectionHandler = ConnectionHandler,
+            };
         }
 
         public void StopCygwinSocket()
@@ -284,6 +300,19 @@ namespace dlech.SshAgentLib
         /// <param name="path">The path to the socket file that will be created.</param>
         public void StartMsysSocket(string path)
         {
+            StartMsysSocket(path, false);
+        }
+
+        /// <summary>
+        /// Starts a msysgit style socket that can be used by the ssh program
+        /// that comes with msysgit.
+        /// </summary>
+        /// <param name="path">The path to the socket file that will be created.</param>
+        /// <param name="inheritFilePermissions">
+        /// When true, keep the file permissions inherited from the parent directory.
+        /// </param>
+        public void StartMsysSocket(string path, bool inheritFilePermissions)
+        {
             if (disposed)
             {
                 throw new ObjectDisposedException(null);
@@ -302,7 +331,10 @@ namespace dlech.SshAgentLib
                 File.Delete(path);
             }
 
-            msysSocket = new MsysSocket(path) { ConnectionHandler = ConnectionHandler };
+            msysSocket = new MsysSocket(path, inheritFilePermissions)
+            {
+                ConnectionHandler = ConnectionHandler,
+            };
         }
 
         public void StopMsysSocket()
@@ -328,6 +360,19 @@ namespace dlech.SshAgentLib
         /// <param name="path">The path to the socket file that will be created.</param>
         public void StartWslSocket(string path)
         {
+            StartWslSocket(path, false);
+        }
+
+        /// <summary>
+        /// Starts a wsl style socket that can be used by the ssh program
+        /// that comes with wsl.
+        /// </summary>
+        /// <param name="path">The path to the socket file that will be created.</param>
+        /// <param name="inheritFilePermissions">
+        /// When true, keep the file permissions inherited from the parent directory.
+        /// </param>
+        public void StartWslSocket(string path, bool inheritFilePermissions)
+        {
             if (disposed)
             {
                 throw new ObjectDisposedException(null);
@@ -343,7 +388,7 @@ namespace dlech.SshAgentLib
             {
                 File.Delete(path);
             }
-            wslSocket = new WslSocket(path, ConnectionHandler);
+            wslSocket = new WslSocket(path, ConnectionHandler, inheritFilePermissions);
         }
 
         public void StopWslSocket()

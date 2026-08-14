@@ -65,6 +65,18 @@ namespace dlech.SshAgentLib
         /// </summary>
         /// <param name="path">The name of the file to use for the socket</param>
         public CygwinSocket(string path)
+            : this(path, false)
+        {
+        }
+
+        /// <summary>
+        /// Create new "unix domain" socket for use with Cygwin
+        /// </summary>
+        /// <param name="path">The name of the file to use for the socket</param>
+        /// <param name="inheritFilePermissions">
+        /// When true, keep the file permissions inherited from the parent directory.
+        /// </param>
+        public CygwinSocket(string path, bool inheritFilePermissions)
         {
             this.path = path;
             guid = Guid.NewGuid();
@@ -74,18 +86,21 @@ namespace dlech.SshAgentLib
                 try
                 {
                     File.SetAttributes(path, FileAttributes.System);
-                    var fileSecurity = File.GetAccessControl(path);
-                    // This turns off ACL inheritance and removes all inherited rules
-                    fileSecurity.SetAccessRuleProtection(true, false);
-                    // We are left with no permissions at all, so we have to add them
-                    // back for the current user
-                    var userOnlyRule = new FileSystemAccessRule(
-                        WindowsIdentity.GetCurrent().User,
-                        FileSystemRights.FullControl,
-                        AccessControlType.Allow
-                    );
-                    fileSecurity.SetAccessRule(userOnlyRule);
-                    File.SetAccessControl(path, fileSecurity);
+                    if (!inheritFilePermissions)
+                    {
+                        var fileSecurity = File.GetAccessControl(path);
+                        // This turns off ACL inheritance and removes all inherited rules
+                        fileSecurity.SetAccessRuleProtection(true, false);
+                        // We are left with no permissions at all, so we have to add them
+                        // back for the current user
+                        var userOnlyRule = new FileSystemAccessRule(
+                            WindowsIdentity.GetCurrent().User,
+                            FileSystemRights.FullControl,
+                            AccessControlType.Allow
+                        );
+                        fileSecurity.SetAccessRule(userOnlyRule);
+                        File.SetAccessControl(path, fileSecurity);
+                    }
                     socket = new Socket(
                         AddressFamily.InterNetwork,
                         SocketType.Stream,
