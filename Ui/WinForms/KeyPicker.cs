@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Windows.Forms;
+using SshAgentLib.Connection;
 
 namespace dlech.SshAgentLib.WinForms
 {
@@ -44,6 +45,11 @@ namespace dlech.SshAgentLib.WinForms
         }
 
         public KeyPicker(IEnumerable<ISshKey> keys)
+            : this(keys, null)
+        {
+        }
+
+        public KeyPicker(IEnumerable<ISshKey> keys, ConnectionContext context)
         {
             if (keys == null)
             {
@@ -56,9 +62,60 @@ namespace dlech.SshAgentLib.WinForms
             }
 
             InitializeComponent();
+            agentTypeValueLabel.Text = GetAgentTypeName(context);
+            processValueLabel.Text = GetProcessText(context);
+            userValueLabel.Text = context == null ? string.Empty : context.ProcessUserName;
+            processInfoToolTip.SetToolTip(agentTypeValueLabel, agentTypeValueLabel.Text);
+            processInfoToolTip.SetToolTip(processValueLabel, processValueLabel.Text);
+            processInfoToolTip.SetToolTip(userValueLabel, userValueLabel.Text);
             keyDataGridView.ColumnAdded += keyDataGridView_ColumnAdded;
             keyDataGridView.DataSource = keys.Select(k => new KeyWrapper(k)).ToList();
             keyDataGridView.Rows[0].Selected = true;
+        }
+
+        private static string GetAgentTypeName(ConnectionContext context)
+        {
+            if (context == null)
+            {
+                return string.Empty;
+            }
+
+            switch (context.AgentType)
+            {
+                case AgentConnectionType.Pageant:
+                    return "Pageant";
+                case AgentConnectionType.WindowsOpenSsh:
+                    return "Windows OpenSSH";
+                case AgentConnectionType.Cygwin:
+                    return "Cygwin";
+                case AgentConnectionType.Msys:
+                    return "MSYS";
+                case AgentConnectionType.Wsl:
+                    return "WSL";
+                case AgentConnectionType.Unix:
+                    return "Unix";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static string GetProcessText(ConnectionContext context)
+        {
+            if (context == null)
+            {
+                return string.Empty;
+            }
+
+            if (!string.IsNullOrEmpty(context.ProcessName))
+            {
+                return context.ProcessId.HasValue
+                    ? string.Format("{0} ({1})", context.ProcessName, context.ProcessId.Value)
+                    : context.ProcessName;
+            }
+
+            return context.ProcessId.HasValue
+                ? string.Format("({0})", context.ProcessId.Value)
+                : string.Empty;
         }
 
         void keyDataGridView_ColumnAdded(object sender, DataGridViewColumnEventArgs e)

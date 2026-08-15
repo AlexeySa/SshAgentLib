@@ -10,6 +10,20 @@ using SshAgentLib.Extension;
 namespace SshAgentLib.Connection
 {
     /// <summary>
+    /// Identifies the transport used by a client connection.
+    /// </summary>
+    public enum AgentConnectionType
+    {
+        Unknown,
+        Pageant,
+        WindowsOpenSsh,
+        Cygwin,
+        Msys,
+        Wsl,
+        Unix,
+    }
+
+    /// <summary>
     /// Class for maintaining the state of a connection to an SSH agent.
     /// </summary>
     public sealed class ConnectionContext
@@ -33,14 +47,63 @@ namespace SshAgentLib.Connection
         public Process Process { get; }
 
         /// <summary>
+        /// Gets a snapshot of the client process name, or <c>null</c> when unavailable.
+        /// </summary>
+        public string ProcessName { get; }
+
+        /// <summary>
+        /// Gets a snapshot of the client process ID, or <c>null</c> when unavailable.
+        /// </summary>
+        public int? ProcessId { get; }
+
+        /// <summary>
+        /// Gets the client process owner, or <c>null</c> when unavailable.
+        /// </summary>
+        public string ProcessUserName { get; }
+
+        /// <summary>
+        /// Gets the transport used by this client connection.
+        /// </summary>
+        public AgentConnectionType AgentType { get; }
+
+        /// <summary>
         /// Creates a new connection context.
         /// </summary>
         /// <param name="process">
         /// The process on the other end of the connection.
         /// </param>
-        public ConnectionContext(Process process = null)
+        /// <param name="agentType">The transport used by the connection.</param>
+        public ConnectionContext(
+            Process process = null,
+            AgentConnectionType agentType = AgentConnectionType.Unknown
+        )
         {
             Process = process;
+            AgentType = agentType;
+
+            if (process == null)
+            {
+                return;
+            }
+
+            try
+            {
+                ProcessId = process.Id;
+            }
+            catch (Exception) { }
+
+            try
+            {
+                ProcessName = process.ProcessName;
+            }
+            catch (Exception) { }
+
+            if (ProcessId.HasValue)
+            {
+                ProcessUserName = dlech.SshAgentLib.WinInternals.GetProcessUserName(
+                    ProcessId.Value
+                );
+            }
         }
 
         public void AddSession(SessionBind session)

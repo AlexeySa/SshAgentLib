@@ -274,7 +274,8 @@ namespace dlech.SshAgentLib
 
             cygwinSocket = new CygwinSocket(path, inheritFilePermissions)
             {
-                ConnectionHandler = ConnectionHandler,
+                ConnectionHandler = (stream, process) =>
+                    ConnectionHandler(stream, process, AgentConnectionType.Cygwin),
             };
         }
 
@@ -334,7 +335,8 @@ namespace dlech.SshAgentLib
 
             msysSocket = new MsysSocket(path, inheritFilePermissions)
             {
-                ConnectionHandler = ConnectionHandler,
+                ConnectionHandler = (stream, process) =>
+                    ConnectionHandler(stream, process, AgentConnectionType.Msys),
             };
         }
 
@@ -389,7 +391,12 @@ namespace dlech.SshAgentLib
             {
                 File.Delete(path);
             }
-            wslSocket = new WslSocket(path, ConnectionHandler, inheritFilePermissions);
+            wslSocket = new WslSocket(
+                path,
+                (stream, process) =>
+                    ConnectionHandler(stream, process, AgentConnectionType.Wsl),
+                inheritFilePermissions
+            );
         }
 
         public void StopWslSocket()
@@ -428,7 +435,8 @@ namespace dlech.SshAgentLib
             }
 
             opensshPipe = new WindowsOpenSshPipe(
-                ConnectionHandler,
+                (stream, process) =>
+                    ConnectionHandler(stream, process, AgentConnectionType.WindowsOpenSsh),
                 additionalAllowedIdentitySids
             );
         }
@@ -594,7 +602,10 @@ namespace dlech.SshAgentLib
                         Debug.WriteLine(ex.ToString());
                     }
 
-                    var context = new ConnectionContext(otherProcess);
+                    var context = new ConnectionContext(
+                        otherProcess,
+                        AgentConnectionType.Pageant
+                    );
 
                     if (id.User == mapOwner || id.Owner == mapOwner)
                     {
@@ -623,9 +634,13 @@ namespace dlech.SshAgentLib
             }
         }
 
-        private void ConnectionHandler(Stream stream, Process process)
+        private void ConnectionHandler(
+            Stream stream,
+            Process process,
+            AgentConnectionType agentType
+        )
         {
-            var context = new ConnectionContext(process);
+            var context = new ConnectionContext(process, agentType);
 
             try
             {

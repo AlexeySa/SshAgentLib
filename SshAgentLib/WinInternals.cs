@@ -29,6 +29,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 
 using BOOL = System.Boolean;
@@ -47,8 +48,77 @@ namespace dlech.SshAgentLib
         const uint ERROR_INVALID_PARAMETER = 87;
         const uint ERROR_INSUFFICIENT_BUFFER = 122;
 
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        const uint TOKEN_QUERY = 0x0008;
+
         const uint AF_INET = 2;
         const uint AF_INET6 = 23;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(
+            uint dwDesiredAccess,
+            bool bInheritHandle,
+            int dwProcessId
+        );
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool OpenProcessToken(
+            IntPtr ProcessHandle,
+            uint DesiredAccess,
+            out IntPtr TokenHandle
+        );
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr hObject);
+
+        internal static string GetProcessUserName(int processId)
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+            {
+                return null;
+            }
+
+            var processHandle = IntPtr.Zero;
+            var tokenHandle = IntPtr.Zero;
+
+            try
+            {
+                processHandle = OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    processId
+                );
+                if (processHandle == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                if (!OpenProcessToken(processHandle, TOKEN_QUERY, out tokenHandle))
+                {
+                    return null;
+                }
+
+                using (var identity = new WindowsIdentity(tokenHandle))
+                {
+                    return identity.Name;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            finally
+            {
+                if (tokenHandle != IntPtr.Zero)
+                {
+                    CloseHandle(tokenHandle);
+                }
+                if (processHandle != IntPtr.Zero)
+                {
+                    CloseHandle(processHandle);
+                }
+            }
+        }
 
         enum TCP_CONNECTION_OFFLOAD_STATE
         {

@@ -31,8 +31,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using dlech.SshAgentLib;
@@ -711,6 +713,90 @@ namespace dlech.SshAgentLibTests
             }
             /* verify that the overall response length is correct */
             Assert.That(header.BlobLength, Is.EqualTo(stream.Position - 4));
+        }
+
+        [Test]
+        public void TestRequestIdentitiesPassesConnectionContextToFilter()
+        {
+            Agent agent = new TestAgent(allKeys);
+            var expectedContext = new ConnectionContext(
+                Process.GetCurrentProcess(),
+                AgentConnectionType.Pageant
+            );
+            ConnectionContext actualContext = null;
+
+            agent.FilterKeyListWithContextCallback = (keys, context) =>
+            {
+                actualContext = context;
+                return keys.Take(1);
+            };
+
+            PrepareSimpleMessage(Agent.Message.SSH2_AGENTC_REQUEST_IDENTITIES);
+            agent.AnswerMessage(stream, expectedContext);
+            RewindStream();
+
+            Assert.That(parser.ReadHeader().Message, Is.EqualTo(
+                Agent.Message.SSH2_AGENT_IDENTITIES_ANSWER
+            ));
+            Assert.That(parser.ReadUInt32(), Is.EqualTo(1));
+            Assert.That(actualContext, Is.SameAs(expectedContext));
+        }
+
+        [Test]
+        public void TestRequestIdentitiesUsesLegacyFilterCallbackAsFallback()
+        {
+            Agent agent = new TestAgent(allKeys);
+            var callbackCalled = false;
+            agent.FilterKeyListCallback = keys =>
+            {
+                callbackCalled = true;
+                return keys.Take(1);
+            };
+
+            PrepareSimpleMessage(Agent.Message.SSH2_AGENTC_REQUEST_IDENTITIES);
+            agent.AnswerMessage(stream, new ConnectionContext());
+            RewindStream();
+
+            Assert.That(parser.ReadHeader().Message, Is.EqualTo(
+                Agent.Message.SSH2_AGENT_IDENTITIES_ANSWER
+            ));
+            Assert.That(parser.ReadUInt32(), Is.EqualTo(1));
+            Assert.That(callbackCalled, Is.True);
+        }
+
+        [Test]
+        public void TestConnectionContextSnapshotsClientInformation()
+        {
+            var process = Process.GetCurrentProcess();
+            var context = new ConnectionContext(process, AgentConnectionType.WindowsOpenSsh);
+
+            Assert.That(context.Process, Is.SameAs(process));
+            Assert.That(context.ProcessId, Is.EqualTo(process.Id));
+            Assert.That(context.ProcessName, Is.EqualTo(process.ProcessName));
+            Assert.That(context.AgentType, Is.EqualTo(AgentConnectionType.WindowsOpenSsh));
+        }
+
+        [Test]
+        public void TestConnectionContextWithoutProcessHasEmptyClientInformation()
+        {
+            var context = new ConnectionContext(null, AgentConnectionType.Wsl);
+
+            Assert.That(context.Process, Is.Null);
+            Assert.That(context.ProcessId, Is.Null);
+            Assert.That(context.ProcessName, Is.Null);
+            Assert.That(context.ProcessUserName, Is.Null);
+            Assert.That(context.AgentType, Is.EqualTo(AgentConnectionType.Wsl));
+        }
+
+        [Test, Platform("Win")]
+        public void TestConnectionContextGetsWindowsProcessUserName()
+        {
+            var context = new ConnectionContext(Process.GetCurrentProcess());
+
+            Assert.That(
+                context.ProcessUserName,
+                Is.EqualTo(WindowsIdentity.GetCurrent().Name)
+            );
         }
 
         [Test()]

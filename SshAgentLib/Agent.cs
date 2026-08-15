@@ -231,6 +231,14 @@ namespace dlech.SshAgentLib
         /// <returns>A filtered list of keys.</returns>
         public delegate IEnumerable<ISshKey> FilterKeyListDelegate(IEnumerable<ISshKey> keyList);
 
+        /// <summary>
+        /// Filters the list of keys using information about the client connection.
+        /// </summary>
+        public delegate IEnumerable<ISshKey> FilterKeyListWithContextDelegate(
+            IEnumerable<ISshKey> keyList,
+            ConnectionContext context
+        );
+
         #endregion
 
         #region Properties
@@ -248,6 +256,12 @@ namespace dlech.SshAgentLib
         public ConfirmUserPermissionDelegate ConfirmUserPermissionCallback { get; set; }
 
         public FilterKeyListDelegate FilterKeyListCallback { get; set; }
+
+        /// <summary>
+        /// Gets or sets the context-aware key filter. When set, this callback is
+        /// used instead of <see cref="FilterKeyListCallback"/>.
+        /// </summary>
+        public FilterKeyListWithContextDelegate FilterKeyListWithContextCallback { get; set; }
 
         #endregion
 
@@ -482,7 +496,11 @@ namespace dlech.SshAgentLib
                                 k => k.DestinationConstraint?.IdentityPermitted(context) ?? true
                             );
 
-                        if (FilterKeyListCallback != null)
+                        if (FilterKeyListWithContextCallback != null)
+                        {
+                            keyList = FilterKeyListWithContextCallback(keyList, context);
+                        }
+                        else if (FilterKeyListCallback != null)
                         {
                             keyList = FilterKeyListCallback(keyList);
                         }

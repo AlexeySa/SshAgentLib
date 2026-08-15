@@ -140,7 +140,10 @@ namespace dlech.SshAgentLib
                     var client = listener.AcceptUnixClient();
                     var clientThread = new Thread(() =>
                     {
-                        var context = new ConnectionContext();
+                        var context = new ConnectionContext(
+                            null,
+                            AgentConnectionType.Unix
+                        );
 
                         try
                         {
