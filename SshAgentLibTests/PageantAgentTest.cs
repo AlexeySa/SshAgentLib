@@ -26,6 +26,7 @@
 using System;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Threading;
 using dlech.SshAgentLib;
 using NUnit.Framework;
@@ -60,6 +61,84 @@ namespace dlech.SshAgentLibTests
             public IntPtr dwData;
             public int cbData;
             public IntPtr lpData;
+        }
+
+        [Test]
+        public void PageantAccessAllowsCurrentAndAdditionalUsers()
+        {
+            var currentUser = new SecurityIdentifier("S-1-5-21-1-2-3-1001");
+            var currentOwner = new SecurityIdentifier("S-1-5-21-1-2-3-1002");
+            var additionalUser = new SecurityIdentifier("S-1-5-21-1-2-3-1003");
+
+            Assert.That(
+                PageantAgent.IsPageantMapOwnerAllowed(
+                    currentUser,
+                    currentUser,
+                    currentOwner,
+                    new[] { additionalUser }
+                ),
+                Is.True
+            );
+            Assert.That(
+                PageantAgent.IsPageantMapOwnerAllowed(
+                    currentOwner,
+                    currentUser,
+                    currentOwner,
+                    new[] { additionalUser }
+                ),
+                Is.True
+            );
+            Assert.That(
+                PageantAgent.IsPageantMapOwnerAllowed(
+                    additionalUser,
+                    currentUser,
+                    currentOwner,
+                    new[] { additionalUser }
+                ),
+                Is.True
+            );
+        }
+
+        [Test]
+        public void PageantAccessRequiresExactAdditionalSidMatch()
+        {
+            var currentUser = new SecurityIdentifier("S-1-5-21-1-2-3-1001");
+            var configuredGroup = new SecurityIdentifier(
+                WellKnownSidType.BuiltinUsersSid,
+                null
+            );
+            var otherUser = new SecurityIdentifier("S-1-5-21-1-2-3-1002");
+
+            Assert.That(
+                PageantAgent.IsPageantMapOwnerAllowed(
+                    otherUser,
+                    currentUser,
+                    currentUser,
+                    new[] { configuredGroup }
+                ),
+                Is.False
+            );
+            Assert.That(
+                PageantAgent.IsPageantMapOwnerAllowed(
+                    null,
+                    currentUser,
+                    currentUser,
+                    new[] { otherUser }
+                ),
+                Is.False
+            );
+        }
+
+        [Test]
+        public void PageantAllowedUsersAreDeduplicated()
+        {
+            var additionalUser = new SecurityIdentifier("S-1-5-21-1-2-3-1001");
+            var allowedUsers = PageantAgent.GetPageantAllowedUserSids(
+                new[] { additionalUser, null, additionalUser }
+            );
+
+            Assert.That(allowedUsers, Has.Length.EqualTo(1));
+            Assert.That(allowedUsers[0], Is.EqualTo(additionalUser));
         }
 
         /// <summary>

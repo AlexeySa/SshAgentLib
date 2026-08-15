@@ -56,6 +56,7 @@ namespace dlech.SshAgentLib
         private MsysSocket msysSocket;
         private WslSocket wslSocket;
         private WindowsOpenSshPipe opensshPipe;
+        private volatile SecurityIdentifier[] pageantAllowedUserSids;
         private readonly Thread winThread;
 
         #endregion
@@ -169,7 +170,29 @@ namespace dlech.SshAgentLib
         /// </exception>
         /// <remarks>This window is not meant to be used for UI.</remarks>
         public PageantAgent()
+            : this(null)
         {
+        }
+
+        /// <summary>
+        /// Creates a new instance of PageantWindow that acts as a server for
+        /// Putty-type clients.
+        /// </summary>
+        /// <param name="additionalAllowedUserSids">
+        /// Additional Windows users that are allowed to access Pageant. The
+        /// current user is always allowed.
+        /// </param>
+        /// <exception cref="PageantRunningException">
+        /// Thrown when another instance of Pageant is running.
+        /// </exception>
+        /// <remarks>This window is not meant to be used for UI.</remarks>
+        public PageantAgent(
+            IEnumerable<SecurityIdentifier> additionalAllowedUserSids
+        )
+        {
+            pageantAllowedUserSids = GetPageantAllowedUserSids(
+                additionalAllowedUserSids
+            );
             DoOSCheck();
 
             if (CheckPageantRunning())
@@ -222,6 +245,24 @@ namespace dlech.SshAgentLib
 
 
         #region /* public methods */
+
+        /// <summary>
+        /// Updates the additional Windows users that are allowed to access
+        /// Pageant. The current user is always allowed.
+        /// </summary>
+        public void SetPageantAllowedUserSids(
+            IEnumerable<SecurityIdentifier> additionalAllowedUserSids
+        )
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(null);
+            }
+
+            pageantAllowedUserSids = GetPageantAllowedUserSids(
+                additionalAllowedUserSids
+            );
+        }
 
         /// <summary>
         /// Checks to see if any Pageant-like application is running
@@ -607,7 +648,14 @@ namespace dlech.SshAgentLib
                         AgentConnectionType.Pageant
                     );
 
-                    if (id.User == mapOwner || id.Owner == mapOwner)
+                    if (
+                        IsPageantMapOwnerAllowed(
+                            mapOwner as SecurityIdentifier,
+                            id.User,
+                            id.Owner,
+                            pageantAllowedUserSids
+                        )
+                    )
                     {
                         using (var stream = fileMap.CreateViewStream())
                         {
@@ -624,6 +672,59 @@ namespace dlech.SshAgentLib
             }
 
             return FALSE;
+        }
+
+        internal static SecurityIdentifier[] GetPageantAllowedUserSids(
+            IEnumerable<SecurityIdentifier> additionalAllowedUserSids
+        )
+        {
+            var allowedSids = new HashSet<SecurityIdentifier>();
+
+            if (additionalAllowedUserSids != null)
+            {
+                foreach (var sid in additionalAllowedUserSids)
+                {
+                    if (sid != null)
+                    {
+                        allowedSids.Add(sid);
+                    }
+                }
+            }
+
+            var result = new SecurityIdentifier[allowedSids.Count];
+            allowedSids.CopyTo(result);
+            return result;
+        }
+
+        internal static bool IsPageantMapOwnerAllowed(
+            SecurityIdentifier mapOwner,
+            SecurityIdentifier currentUser,
+            SecurityIdentifier currentOwner,
+            IEnumerable<SecurityIdentifier> additionalAllowedUserSids
+        )
+        {
+            if (mapOwner == null)
+            {
+                return false;
+            }
+
+            if (mapOwner == currentUser || mapOwner == currentOwner)
+            {
+                return true;
+            }
+
+            if (additionalAllowedUserSids != null)
+            {
+                foreach (var sid in additionalAllowedUserSids)
+                {
+                    if (mapOwner == sid)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static void DoOSCheck()
