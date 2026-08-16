@@ -366,7 +366,7 @@
             // openSshPipeDataGridViewTextBoxColumn
             //
             this.openSshPipeDataGridViewTextBoxColumn.DataPropertyName = "OpenSshPipe";
-            this.openSshPipeDataGridViewTextBoxColumn.HeaderText = "OpenSSH pipe";
+            this.openSshPipeDataGridViewTextBoxColumn.HeaderText = "Agent endpoint";
             this.openSshPipeDataGridViewTextBoxColumn.Name = "openSshPipeDataGridViewTextBoxColumn";
             this.openSshPipeDataGridViewTextBoxColumn.ReadOnly = true;
             this.openSshPipeDataGridViewTextBoxColumn.ToolTipText = "Configured by the KeeAgentPipe entry field";

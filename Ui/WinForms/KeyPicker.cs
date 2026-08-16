@@ -135,7 +135,7 @@ namespace dlech.SshAgentLib.WinForms
             {
                 var title = dedicated.Select(k => k.DisplayInfo.DedicatedTabTitle)
                     .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
-                    ?? "Windows OpenSSH pipes";
+                    ?? "Agent endpoints";
                 var view = regularPage == null ? keyDataGridView : CreateKeyView();
                 dedicatedPage = AddKeyTab(title, view, dedicated, true);
             }
@@ -230,7 +230,7 @@ namespace dlech.SshAgentLib.WinForms
 
                 if (column.DataPropertyName == nameof(KeyWrapper.OpenSshPipe))
                 {
-                    column.HeaderText = "OpenSSH pipe";
+                    column.HeaderText = "Agent endpoint";
                     column.Visible = showOpenSshPipe;
                 }
             }
@@ -349,7 +349,7 @@ namespace dlech.SshAgentLib.WinForms
             e.Column.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
             if (e.Column.DataPropertyName == nameof(KeyWrapper.OpenSshPipe))
             {
-                e.Column.HeaderText = "OpenSSH pipe";
+                e.Column.HeaderText = "Agent endpoint";
                 e.Column.Visible = (sender as DataGridView)?.Tag as bool? == true;
                 return;
             }

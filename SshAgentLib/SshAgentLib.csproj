@@ -124,6 +124,7 @@
     <Compile Include="SshKeyEvent.cs" />
     <Compile Include="UnixAgent.cs" />
     <Compile Include="UnixClient.cs" />
+    <Compile Include="UnixPeerCredentials.cs" />
     <Compile Include="Util.cs" />
     <Compile Include="WindowsOpenSshClient.cs" />
     <Compile Include="WindowsOpenSshPipe.cs" />

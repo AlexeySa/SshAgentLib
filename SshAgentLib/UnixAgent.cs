@@ -45,147 +45,383 @@ namespace dlech.SshAgentLib
     /// </remarks>
     public class UnixAgent : Agent
     {
-        static int clientCount = 0;
-
-        UnixListener listener;
-        Thread connectionThread;
-        readonly List<Mono.Unix.UnixClient> activeClients = new List<Mono.Unix.UnixClient>();
-        readonly object activeClientsLock = new object();
-        bool isDisposed;
-        string socketDisplayName;
-
-        public void StartUnixSocket(string socketPath)
+        private sealed class UnixSocketListener : IDisposable
         {
-            if (socketPath == null)
+            private static int clientCount;
+
+            private readonly List<Mono.Unix.UnixClient> activeClients =
+                new List<Mono.Unix.UnixClient>();
+            private readonly object activeClientsLock = new object();
+            private readonly Action<Stream, ConnectionContext> messageHandler;
+            private readonly Func<ISshKey, bool> keyFilter;
+            private readonly Func<UnixPeerCredentials, bool> peerAuthorizer;
+            private readonly string socketDisplayName;
+            private readonly string socketPath;
+            private readonly UnixListener listener;
+            private readonly Thread connectionThread;
+            private bool disposed;
+
+            public UnixSocketListener(
+                string path,
+                Func<ISshKey, bool> keyFilter,
+                Func<UnixPeerCredentials, bool> peerAuthorizer,
+                Action<Stream, ConnectionContext> messageHandler
+            )
             {
-                throw new ArgumentNullException("socketPath");
-            }
-            try
-            {
-                socketPath = Path.GetFullPath(socketPath);
+                if (path == null)
+                {
+                    throw new ArgumentNullException(nameof(path));
+                }
+
+                socketPath = Path.GetFullPath(path);
+                socketDisplayName = Path.GetFileName(socketPath);
+                this.keyFilter = keyFilter;
+                this.peerAuthorizer = peerAuthorizer;
+                this.messageHandler = messageHandler;
+
                 if (File.Exists(socketPath))
                 {
                     var info = UnixFileSystemInfo.GetFileSystemEntry(socketPath);
                     if (info.IsSocket)
                     {
-                        // if the file is a socket, it probably came from us, so overwrite it.
                         File.Delete(socketPath);
                     }
                     else
                     {
-                        // don't want to overwrite anything that is not a socket file though.
-                        var message = string.Format("The file '{0}' already exists.", socketPath);
-                        throw new Exception(message);
+                        throw new IOException(
+                            string.Format("The file '{0}' already exists.", socketPath)
+                        );
                     }
                 }
 
-                // set file permission to user only.
-                var prevUmask = Syscall.umask(
-                    FilePermissions.S_IXUSR | FilePermissions.S_IRWXG | FilePermissions.S_IRWXO
+                var previousUmask = Syscall.umask(
+                    FilePermissions.S_IXUSR
+                    | FilePermissions.S_IRWXG
+                    | FilePermissions.S_IRWXO
                 );
-                // file is created in UnixListener()
                 try
                 {
                     listener = new UnixListener(socketPath);
                 }
                 finally
                 {
-                    Syscall.umask(prevUmask);
+                    Syscall.umask(previousUmask);
                 }
-                listener.Start();
-                socketDisplayName = Path.GetFileName(socketPath);
-                connectionThread = new Thread(AcceptConnections) { Name = "UnixAgent" };
-                connectionThread.Start();
+
+                try
+                {
+                    // A non-null authorizer means the kernel mode permits all users
+                    // to connect and the accepted peer credentials become the ACL.
+                    if (peerAuthorizer != null)
+                    {
+                        if (Syscall.chmod(
+                            socketPath,
+                            FilePermissions.S_IRUSR
+                            | FilePermissions.S_IWUSR
+                            | FilePermissions.S_IRGRP
+                            | FilePermissions.S_IWGRP
+                            | FilePermissions.S_IROTH
+                            | FilePermissions.S_IWOTH
+                        ) != 0)
+                        {
+                            throw new IOException(
+                                string.Format(
+                                    "Failed to set permissions on Unix socket '{0}'.",
+                                    socketPath
+                                )
+                            );
+                        }
+                    }
+
+                    listener.Start();
+                    connectionThread = new Thread(AcceptConnections)
+                    {
+                        Name = "UnixAgent",
+                    };
+                    connectionThread.Start();
+                }
+                catch
+                {
+                    listener.Dispose();
+                    TryDeleteSocketFile();
+                    throw;
+                }
+            }
+
+            private void AcceptConnections()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var client = listener.AcceptUnixClient();
+                        if (!IsPeerAuthorized(client))
+                        {
+                            client.Dispose();
+                            continue;
+                        }
+
+                        var clientThread = new Thread(() => HandleClient(client));
+                        lock (activeClientsLock)
+                        {
+                            if (disposed)
+                            {
+                                client.Dispose();
+                                return;
+                            }
+                            activeClients.Add(client);
+                        }
+                        clientThread.Name = string.Format(
+                            "UnixClient{0}", Interlocked.Increment(ref clientCount)
+                        );
+                        clientThread.Start();
+                    }
+                }
+                catch (SocketException)
+                {
+                    // Expected when the listener is disposed.
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Expected when the listener is disposed.
+                }
+                catch (Exception ex)
+                {
+                    Debug.Fail(ex.Message);
+                }
+            }
+
+            private bool IsPeerAuthorized(Mono.Unix.UnixClient client)
+            {
+                if (peerAuthorizer == null)
+                {
+                    return true;
+                }
+
+                try
+                {
+                    var peer = client.PeerCredential;
+                    return peerAuthorizer(new UnixPeerCredentials(
+                        peer.ProcessID,
+                        peer.UserID,
+                        peer.GroupID
+                    ));
+                }
+                catch (Exception ex)
+                {
+                    Debug.Fail(ex.Message);
+                    return false;
+                }
+            }
+
+            private void HandleClient(Mono.Unix.UnixClient client)
+            {
+                var context = new ConnectionContext(
+                    null,
+                    AgentConnectionType.Unix,
+                    socketDisplayName,
+                    keyFilter
+                );
+
+                try
+                {
+                    using (var stream = client.GetStream())
+                    {
+                        while (true)
+                        {
+                            messageHandler(stream, context);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Client streams throw when a connection is closed.
+                }
+                finally
+                {
+                    lock (activeClientsLock)
+                    {
+                        activeClients.Remove(client);
+                    }
+                    client.Dispose();
+                }
+            }
+
+            public void Dispose()
+            {
+                if (disposed)
+                {
+                    return;
+                }
+                disposed = true;
+
+                listener.Dispose();
+                lock (activeClientsLock)
+                {
+                    foreach (var client in activeClients.ToArray())
+                    {
+                        client.Dispose();
+                    }
+                    activeClients.Clear();
+                }
+                TryDeleteSocketFile();
+            }
+
+            private void TryDeleteSocketFile()
+            {
+                try
+                {
+                    File.Delete(socketPath);
+                }
+                catch
+                {
+                    // Best effort cleanup.
+                }
+            }
+        }
+
+        private UnixSocketListener unixSocket;
+        private readonly Dictionary<string, UnixSocketListener> restrictedUnixSockets =
+            new Dictionary<string, UnixSocketListener>(StringComparer.Ordinal);
+        private bool isDisposed;
+
+        public static int GetCurrentUserId()
+        {
+            return checked((int)Syscall.geteuid());
+        }
+
+        public static bool TryResolveUserId(string userName, out int userId)
+        {
+            try
+            {
+                userId = checked((int)new UnixUserInfo(userName).UserId);
+                return true;
+            }
+            catch
+            {
+                userId = -1;
+                return false;
+            }
+        }
+
+        public void StartUnixSocket(string socketPath)
+        {
+            StartUnixSocket(socketPath, null);
+        }
+
+        /// <summary>
+        /// Starts the main Unix socket. A non-null peer authorizer creates the
+        /// socket with mode 0666 and is called before any agent message is read.
+        /// </summary>
+        public void StartUnixSocket(
+            string socketPath,
+            Func<UnixPeerCredentials, bool> peerAuthorizer
+        )
+        {
+            ThrowIfDisposed();
+            if (unixSocket != null)
+            {
+                return;
+            }
+
+            try
+            {
+                unixSocket = CreateSocket(socketPath, null, peerAuthorizer);
             }
             catch (Exception ex)
             {
-                var message = string.Format("Failed to start Unix Agent: {0}", ex.Message);
-                throw new Exception(message, ex);
+                throw new Exception(
+                    string.Format("Failed to start Unix Agent: {0}", ex.Message),
+                    ex
+                );
             }
         }
 
         public void StopUnixSocket()
         {
-            if (listener == null)
+            if (unixSocket == null)
             {
                 return;
             }
 
-            // work around mono bug. listener.Dispose() should delete file, but it
-            // fails because there are null chars appended to the end of the filename
-            // for some reason.
-            // See: https://bugzilla.xamarin.com/show_bug.cgi?id=35004
-            var socketPath = ((UnixEndPoint)listener.LocalEndpoint).Filename;
-            var nullTerminatorIndex = socketPath.IndexOf('\0');
-            listener.Dispose();
-
-            if (nullTerminatorIndex > 0)
-            {
-                try
-                {
-                    socketPath = socketPath.Remove(nullTerminatorIndex);
-                    File.Delete(socketPath);
-                }
-                catch
-                {
-                    // well, we tried
-                }
-            }
+            unixSocket.Dispose();
+            unixSocket = null;
         }
 
-        void AcceptConnections()
+        /// <summary>
+        /// Starts a read-only Unix socket restricted to matching keys.
+        /// </summary>
+        public void StartRestrictedUnixSocket(
+            string socketPath,
+            Func<ISshKey, bool> keyFilter,
+            Func<UnixPeerCredentials, bool> peerAuthorizer
+        )
         {
-            try
+            ThrowIfDisposed();
+            if (socketPath == null)
             {
-                while (true)
-                {
-                    var client = listener.AcceptUnixClient();
-                    var clientThread = new Thread(() =>
-                    {
-                        var context = new ConnectionContext(
-                            null,
-                            AgentConnectionType.Unix,
-                            socketDisplayName,
-                            null
-                        );
+                throw new ArgumentNullException(nameof(socketPath));
+            }
+            if (keyFilter == null)
+            {
+                throw new ArgumentNullException(nameof(keyFilter));
+            }
 
-                        try
-                        {
-                            using (var stream = client.GetStream())
-                            {
-                                while (true)
-                                {
-                                    AnswerMessage(stream, context);
-                                }
-                            }
-                        }
-                        catch (Exception)
-                        {
-                            // client will throw when connection is closed
-                        }
-                        finally
-                        {
-                            lock (activeClientsLock)
-                            {
-                                activeClients.Remove(client);
-                            }
-                        }
-                    });
-                    lock (activeClientsLock)
-                    {
-                        activeClients.Add(client);
-                    }
-                    clientThread.Name = string.Format("UnixClient{0}", clientCount++);
-                    clientThread.Start();
-                }
-            }
-            catch (SocketException)
+            var fullPath = Path.GetFullPath(socketPath);
+            if (restrictedUnixSockets.ContainsKey(fullPath))
             {
-                // happens when listener is Disposed
+                return;
             }
-            catch (Exception ex)
+
+            restrictedUnixSockets.Add(
+                fullPath,
+                CreateSocket(fullPath, keyFilter, peerAuthorizer)
+            );
+        }
+
+        public void StopRestrictedUnixSocket(string socketPath)
+        {
+            ThrowIfDisposed();
+            var fullPath = Path.GetFullPath(socketPath);
+            UnixSocketListener socket;
+            if (!restrictedUnixSockets.TryGetValue(fullPath, out socket))
             {
-                Debug.Fail(ex.Message);
+                return;
+            }
+
+            socket.Dispose();
+            restrictedUnixSockets.Remove(fullPath);
+        }
+
+        public void StopRestrictedUnixSockets()
+        {
+            ThrowIfDisposed();
+            foreach (var socket in restrictedUnixSockets.Values)
+            {
+                socket.Dispose();
+            }
+            restrictedUnixSockets.Clear();
+        }
+
+        private UnixSocketListener CreateSocket(
+            string socketPath,
+            Func<ISshKey, bool> keyFilter,
+            Func<UnixPeerCredentials, bool> peerAuthorizer
+        )
+        {
+            return new UnixSocketListener(
+                socketPath,
+                keyFilter,
+                peerAuthorizer,
+                (stream, context) => AnswerMessage(stream, context)
+            );
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (isDisposed)
+            {
+                throw new ObjectDisposedException(null);
             }
         }
 
@@ -197,22 +433,10 @@ namespace dlech.SshAgentLib
 
         protected virtual void Dispose(bool disposing)
         {
-            if (!isDisposed)
+            if (!isDisposed && disposing)
             {
-                if (disposing)
-                {
-                    // clients can be removed from the list in background thread when
-                    // disposed, so we make a copy of the list for iteration
-                    foreach (var clientSocket in activeClients.ToArray())
-                    {
-                        clientSocket.Dispose();
-                    }
-                    // listener will be null if constructor throws
-                    if (listener != null)
-                    {
-                        StopUnixSocket();
-                    }
-                }
+                StopRestrictedUnixSockets();
+                StopUnixSocket();
             }
             isDisposed = true;
         }
