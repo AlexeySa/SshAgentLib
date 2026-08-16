@@ -55,6 +55,8 @@
             this.typeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.sizeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.fingerprintDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.loadModeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.openSshPipeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.keyWrapperBindingSource)).BeginInit();
             this.mainTableLayoutPanel.SuspendLayout();
@@ -94,7 +96,9 @@
             this.sourceDataGridViewTextBoxColumn,
             this.typeDataGridViewTextBoxColumn,
             this.sizeDataGridViewTextBoxColumn,
-            this.fingerprintDataGridViewTextBoxColumn});
+            this.fingerprintDataGridViewTextBoxColumn,
+            this.loadModeDataGridViewTextBoxColumn,
+            this.openSshPipeDataGridViewTextBoxColumn});
             this.dataGridView.DataSource = this.keyWrapperBindingSource;
             this.dataGridView.Dock = System.Windows.Forms.DockStyle.Fill;
             this.dataGridView.Location = new System.Drawing.Point(0, 0);
@@ -351,6 +355,21 @@
             this.fingerprintDataGridViewTextBoxColumn.Name = "fingerprintDataGridViewTextBoxColumn";
             this.fingerprintDataGridViewTextBoxColumn.ReadOnly = true;
             this.fingerprintDataGridViewTextBoxColumn.Width = 160;
+            //
+            // loadModeDataGridViewTextBoxColumn
+            //
+            this.loadModeDataGridViewTextBoxColumn.DataPropertyName = "LoadMode";
+            this.loadModeDataGridViewTextBoxColumn.HeaderText = "Load mode";
+            this.loadModeDataGridViewTextBoxColumn.Name = "loadModeDataGridViewTextBoxColumn";
+            this.loadModeDataGridViewTextBoxColumn.ReadOnly = true;
+            //
+            // openSshPipeDataGridViewTextBoxColumn
+            //
+            this.openSshPipeDataGridViewTextBoxColumn.DataPropertyName = "OpenSshPipe";
+            this.openSshPipeDataGridViewTextBoxColumn.HeaderText = "OpenSSH pipe";
+            this.openSshPipeDataGridViewTextBoxColumn.Name = "openSshPipeDataGridViewTextBoxColumn";
+            this.openSshPipeDataGridViewTextBoxColumn.ReadOnly = true;
+            this.openSshPipeDataGridViewTextBoxColumn.ToolTipText = "Configured by the KeeAgentPipe entry field";
             // 
             // KeyInfoView
             // 
@@ -400,5 +419,7 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn typeDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewTextBoxColumn sizeDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewTextBoxColumn fingerprintDataGridViewTextBoxColumn;
+        private System.Windows.Forms.DataGridViewTextBoxColumn loadModeDataGridViewTextBoxColumn;
+        private System.Windows.Forms.DataGridViewTextBoxColumn openSshPipeDataGridViewTextBoxColumn;
     }
 }

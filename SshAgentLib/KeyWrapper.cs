@@ -9,6 +9,7 @@ namespace dlech.SshAgentLib
     public class KeyWrapper
     {
         private ISshKey key;
+        private readonly KeyDisplayInfo displayInfo;
 
         public bool Confirm
         {
@@ -50,9 +51,30 @@ namespace dlech.SshAgentLib
             get { return key.GetMD5Fingerprint().ToHexString(); }
         }
 
+        public string LoadMode
+        {
+            get { return displayInfo == null ? string.Empty : displayInfo.LoadMode; }
+        }
+
+        public string OpenSshPipe
+        {
+            get { return displayInfo == null ? string.Empty : displayInfo.OpenSshPipe; }
+        }
+
+        public KeyDisplayInfo DisplayInfo
+        {
+            get { return displayInfo; }
+        }
+
         public KeyWrapper(ISshKey key)
+            : this(key, null)
+        {
+        }
+
+        public KeyWrapper(ISshKey key, KeyDisplayInfo displayInfo)
         {
             this.key = key;
+            this.displayInfo = displayInfo;
         }
 
         public ISshKey GetKey()

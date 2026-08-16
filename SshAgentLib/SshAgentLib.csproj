@@ -109,6 +109,7 @@
     <Compile Include="Keys\SshPrivateKey.cs" />
     <Compile Include="Keys\SshPublicKey.cs" />
     <Compile Include="KeyWrapper.cs" />
+    <Compile Include="KeyDisplayInfo.cs" />
     <Compile Include="Microsoft\UnixDomainSocketEndPoint.cs" />
     <Compile Include="Microsoft\UnixDomainSocketEndPoint.Windows.cs" />
     <Compile Include="MsysSocket .cs" />

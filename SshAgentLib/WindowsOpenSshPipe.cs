@@ -21,12 +21,14 @@ namespace dlech.SshAgentLib
     /// </summary>
     public sealed class WindowsOpenSshPipe : IDisposable
     {
-        private const string agentPipeId = "openssh-ssh-agent";
+        public const string DefaultPipeName = "openssh-ssh-agent";
         private const int bufferSize = 5 * 1024; // 5 KiB
 
         private readonly CancellationTokenSource cancelSource;
         private readonly List<Task> listenerTasks = new List<Task>();
         private readonly SecurityIdentifier[] allowedIdentitySids;
+
+        public string PipeName { get; }
 
         /// <summary>
         /// Creates a new Windows OpenSSH Agent pipe.
@@ -38,7 +40,7 @@ namespace dlech.SshAgentLib
         /// Thrown if the pipe file path is already in use.
         /// </exception>
         public WindowsOpenSshPipe(ConnectionHandler connectionHandler)
-            : this(connectionHandler, null)
+            : this(DefaultPipeName, connectionHandler, null)
         {
         }
 
@@ -58,9 +60,31 @@ namespace dlech.SshAgentLib
         public WindowsOpenSshPipe(
             ConnectionHandler connectionHandler,
             IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids
+        ) : this(DefaultPipeName, connectionHandler, additionalAllowedIdentitySids)
+        {
+        }
+
+        /// <summary>
+        /// Creates a named Windows OpenSSH Agent pipe.
+        /// </summary>
+        public WindowsOpenSshPipe(
+            string pipeName,
+            ConnectionHandler connectionHandler,
+            IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids = null
         )
         {
-            if (File.Exists($"//./pipe/{agentPipeId}"))
+            if (string.IsNullOrWhiteSpace(pipeName))
+            {
+                throw new ArgumentException("Pipe name must not be empty.", nameof(pipeName));
+            }
+            if (pipeName.IndexOfAny(new[] { '\\', '/' }) >= 0)
+            {
+                throw new ArgumentException("Pipe name must not contain path separators.", nameof(pipeName));
+            }
+
+            PipeName = pipeName;
+
+            if (File.Exists($"//./pipe/{PipeName}"))
             {
                 throw new PageantRunningException();
             }
@@ -68,7 +92,7 @@ namespace dlech.SshAgentLib
             allowedIdentitySids = GetAllowedIdentitySids(additionalAllowedIdentitySids);
             cancelSource = new CancellationTokenSource();
             listenerTasks.Add(RunListenerAsync(connectionHandler, cancelSource.Token));
-            Debug.WriteLine("Started new Windows OpenSSH Pipe");
+            Debug.WriteLine($"Started Windows OpenSSH Pipe: {PipeName}");
         }
 
         internal static SecurityIdentifier[] GetAllowedIdentitySids(
@@ -134,7 +158,7 @@ namespace dlech.SshAgentLib
 
             using (
                 var server = new NamedPipeServerStream(
-                    agentPipeId,
+                    PipeName,
                     PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
@@ -215,7 +239,7 @@ namespace dlech.SshAgentLib
                 listenerTasks.Clear();
             }
 
-            Debug.WriteLine("Stopped Windows OpenSSH Pipe");
+            Debug.WriteLine($"Stopped Windows OpenSSH Pipe: {PipeName}");
         }
     }
 }

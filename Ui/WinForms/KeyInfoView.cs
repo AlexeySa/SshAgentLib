@@ -48,6 +48,8 @@ namespace dlech.SshAgentLib.WinForms
         private BindingList<KeyWrapper> mKeyCollection;
         private readonly Dictionary<OpenFileDialog, XPOpenFileDialog> mOpenFileDialogMap;
 
+        public Func<ISshKey, KeyDisplayInfo> KeyDisplayInfoProvider { get; set; }
+
         public ToolStripDropDown AddButtonSplitMenu
         {
             get { return addKeyButton.DropDown; }
@@ -66,6 +68,7 @@ namespace dlech.SshAgentLib.WinForms
             InitializeComponent();
 
             dataGridView.HandleCreated += DataGridView_HandleCreated;
+            dataGridView.CellToolTipTextNeeded += dataGridView_CellToolTipTextNeeded;
 
             addKeyButton.ImageScaling = ToolStripItemImageScaling.None;
             removeKeyButton.ImageScaling = ToolStripItemImageScaling.None;
@@ -86,6 +89,9 @@ namespace dlech.SshAgentLib.WinForms
 
         public void SetAgent(IAgent aAgent)
         {
+            loadModeDataGridViewTextBoxColumn.Visible = KeyDisplayInfoProvider != null;
+            openSshPipeDataGridViewTextBoxColumn.Visible = KeyDisplayInfoProvider != null;
+
             // detach existing agent
             if (mAgent != null)
             {
@@ -385,7 +391,7 @@ namespace dlech.SshAgentLib.WinForms
             {
                 foreach (var key in mAgent.ListKeys())
                 {
-                    mKeyCollection.Add(new KeyWrapper(key));
+                    mKeyCollection.Add(CreateKeyWrapper(key));
                 }
                 // TODO show different error messages for specific exceptions
                 // should also do something besides MessageBox so that this control
@@ -470,9 +476,35 @@ namespace dlech.SshAgentLib.WinForms
                 Invoke(new MethodInvoker(() => AgentKeyAddedHandler(sender, e)));
                 return;
             }
-            mKeyCollection.Add(new KeyWrapper(e.Key));
+            mKeyCollection.Add(CreateKeyWrapper(e.Key));
             UpdateVisibility();
             UpdateButtonStates();
+        }
+
+        private KeyWrapper CreateKeyWrapper(ISshKey key)
+        {
+            return new KeyWrapper(
+                key,
+                KeyDisplayInfoProvider == null ? null : KeyDisplayInfoProvider(key)
+            );
+        }
+
+        private void dataGridView_CellToolTipTextNeeded(
+            object sender,
+            DataGridViewCellToolTipTextNeededEventArgs e
+        )
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0
+                || dataGridView.Columns[e.ColumnIndex].DataPropertyName != "OpenSshPipe")
+            {
+                return;
+            }
+
+            var wrapper = dataGridView.Rows[e.RowIndex].DataBoundItem as KeyWrapper;
+            if (wrapper != null && wrapper.DisplayInfo != null)
+            {
+                e.ToolTipText = wrapper.DisplayInfo.OpenSshPipeToolTip;
+            }
         }
 
         private void AgentKeyRemovedHandler(object sender, SshKeyEventArgs e)

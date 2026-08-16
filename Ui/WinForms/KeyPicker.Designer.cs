@@ -69,15 +69,18 @@
       // 
       // keyDataGridView
       // 
+      this.keyDataGridView.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+      | System.Windows.Forms.AnchorStyles.Left)
+      | System.Windows.Forms.AnchorStyles.Right)));
       this.keyDataGridView.AllowUserToAddRows = false;
       this.keyDataGridView.AllowUserToDeleteRows = false;
       this.keyDataGridView.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-      this.keyDataGridView.Location = new System.Drawing.Point(24, 107);
+      this.keyDataGridView.Location = new System.Drawing.Point(24, 57);
       this.keyDataGridView.Margin = new System.Windows.Forms.Padding(6, 6, 6, 6);
       this.keyDataGridView.Name = "keyDataGridView";
       this.keyDataGridView.ReadOnly = true;
       this.keyDataGridView.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-      this.keyDataGridView.Size = new System.Drawing.Size(1284, 352);
+      this.keyDataGridView.Size = new System.Drawing.Size(1284, 402);
       this.keyDataGridView.TabIndex = 1;
       this.keyDataGridView.CellDoubleClick += new System.Windows.Forms.DataGridViewCellEventHandler(this.keyDataGridView_CellDoubleClick);
       this.keyDataGridView.KeyDown += new System.Windows.Forms.KeyEventHandler(this.keyDataGridView_KeyDown);
@@ -86,23 +89,25 @@
       // 
       this.clientInfoTableLayoutPanel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
       | System.Windows.Forms.AnchorStyles.Right)));
-      this.clientInfoTableLayoutPanel.ColumnCount = 2;
+      this.clientInfoTableLayoutPanel.ColumnCount = 6;
       this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
-      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.333F));
+      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.333F));
+      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+      this.clientInfoTableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.334F));
       this.clientInfoTableLayoutPanel.Controls.Add(this.agentTypeLabel, 0, 0);
       this.clientInfoTableLayoutPanel.Controls.Add(this.agentTypeValueLabel, 1, 0);
-      this.clientInfoTableLayoutPanel.Controls.Add(this.processLabel, 0, 1);
-      this.clientInfoTableLayoutPanel.Controls.Add(this.processValueLabel, 1, 1);
-      this.clientInfoTableLayoutPanel.Controls.Add(this.userLabel, 0, 2);
-      this.clientInfoTableLayoutPanel.Controls.Add(this.userValueLabel, 1, 2);
+      this.clientInfoTableLayoutPanel.Controls.Add(this.processLabel, 2, 0);
+      this.clientInfoTableLayoutPanel.Controls.Add(this.processValueLabel, 3, 0);
+      this.clientInfoTableLayoutPanel.Controls.Add(this.userLabel, 4, 0);
+      this.clientInfoTableLayoutPanel.Controls.Add(this.userValueLabel, 5, 0);
       this.clientInfoTableLayoutPanel.Location = new System.Drawing.Point(24, 17);
       this.clientInfoTableLayoutPanel.Margin = new System.Windows.Forms.Padding(6);
       this.clientInfoTableLayoutPanel.Name = "clientInfoTableLayoutPanel";
-      this.clientInfoTableLayoutPanel.RowCount = 3;
+      this.clientInfoTableLayoutPanel.RowCount = 1;
       this.clientInfoTableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-      this.clientInfoTableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-      this.clientInfoTableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-      this.clientInfoTableLayoutPanel.Size = new System.Drawing.Size(1284, 78);
+      this.clientInfoTableLayoutPanel.Size = new System.Drawing.Size(1284, 28);
       this.clientInfoTableLayoutPanel.TabIndex = 0;
       // 
       // agentTypeLabel

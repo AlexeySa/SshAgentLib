@@ -788,6 +788,80 @@ namespace dlech.SshAgentLibTests
             Assert.That(context.AgentType, Is.EqualTo(AgentConnectionType.Wsl));
         }
 
+        [Test]
+        public void TestRestrictedEndpointFiltersAndRecordsIdentities()
+        {
+            Agent agent = new TestAgent(allKeys);
+            var context = new ConnectionContext(
+                null,
+                AgentConnectionType.WindowsOpenSsh,
+                "keeagent-test",
+                key => key == rsaKey
+            );
+
+            PrepareSimpleMessage(Agent.Message.SSH2_AGENTC_REQUEST_IDENTITIES);
+            agent.AnswerMessage(stream, context);
+            RewindStream();
+
+            Assert.That(parser.ReadHeader().Message,
+                Is.EqualTo(Agent.Message.SSH2_AGENT_IDENTITIES_ANSWER));
+            Assert.That(parser.ReadUInt32(), Is.EqualTo(1));
+            Assert.That(parser.ReadBlob(), Is.EqualTo(rsaKey.GetPublicKeyBlob()));
+            Assert.That(context.EndpointName, Is.EqualTo("keeagent-test"));
+            Assert.That(context.IsRestrictedEndpoint, Is.True);
+        }
+
+        [Test]
+        public void TestRestrictedEndpointRequiresAdvertisedKeyForSigning()
+        {
+            Agent agent = new TestAgent(allKeys);
+            var context = new ConnectionContext(
+                null,
+                AgentConnectionType.WindowsOpenSsh,
+                "keeagent-test",
+                key => key == rsaKey
+            );
+            var builder = new BlobBuilder();
+            builder.AddBlob(rsaKey.GetPublicKeyBlob());
+            builder.AddStringBlob("data");
+            builder.InsertHeader(Agent.Message.SSH2_AGENTC_SIGN_REQUEST);
+
+            PrepareMessage(builder);
+            agent.AnswerMessage(stream, context);
+            RewindStream();
+            Assert.That(parser.ReadHeader().Message,
+                Is.EqualTo(Agent.Message.SSH_AGENT_FAILURE));
+
+            PrepareSimpleMessage(Agent.Message.SSH2_AGENTC_REQUEST_IDENTITIES);
+            agent.AnswerMessage(stream, context);
+
+            PrepareMessage(builder);
+            agent.AnswerMessage(stream, context);
+            RewindStream();
+            Assert.That(parser.ReadHeader().Message,
+                Is.EqualTo(Agent.Message.SSH2_AGENT_SIGN_RESPONSE));
+        }
+
+        [Test]
+        public void TestRestrictedEndpointIsReadOnly()
+        {
+            Agent agent = new TestAgent(allKeys);
+            var context = new ConnectionContext(
+                null,
+                AgentConnectionType.WindowsOpenSsh,
+                "keeagent-test",
+                key => true
+            );
+
+            PrepareSimpleMessage(Agent.Message.SSH2_AGENTC_REMOVE_ALL_IDENTITIES);
+            agent.AnswerMessage(stream, context);
+            RewindStream();
+
+            Assert.That(parser.ReadHeader().Message,
+                Is.EqualTo(Agent.Message.SSH_AGENT_FAILURE));
+            Assert.That(agent.ListKeys(), Has.Count.EqualTo(allKeys.Count));
+        }
+
         [Test, Platform("Win")]
         public void TestConnectionContextGetsWindowsProcessUserName()
         {

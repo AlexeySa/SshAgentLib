@@ -494,7 +494,8 @@ namespace dlech.SshAgentLib
                         var keyList = ListKeys()
                             .Where(
                                 k => k.DestinationConstraint?.IdentityPermitted(context) ?? true
-                            );
+                            )
+                            .Where(context.IsKeyPermitted);
 
                         if (FilterKeyListWithContextCallback != null)
                         {
@@ -505,7 +506,15 @@ namespace dlech.SshAgentLib
                             keyList = FilterKeyListCallback(keyList);
                         }
 
-                        foreach (var key in keyList)
+                        var returnedKeys = keyList
+                            .Where(
+                                k => k.DestinationConstraint?.IdentityPermitted(context) ?? true
+                            )
+                            .Where(context.IsKeyPermitted)
+                            .ToList();
+                        context.SetAdvertisedKeys(returnedKeys);
+
+                        foreach (var key in returnedKeys)
                         {
                             responseBuilder.AddBlob(key.GetPublicKeyBlob());
                             responseBuilder.AddStringBlob(key.Comment);
@@ -513,7 +522,7 @@ namespace dlech.SshAgentLib
 
                         responseBuilder.InsertHeader(
                             Message.SSH2_AGENT_IDENTITIES_ANSWER,
-                            keyList.Count()
+                            returnedKeys.Count
                         );
 
                         // TODO may want to check that there is enough room in the message stream
@@ -551,6 +560,14 @@ namespace dlech.SshAgentLib
                         var matchingKey = keyList.First(
                             key => key.GetPublicKeyBlob().SequenceEqual(keyBlob)
                         );
+
+                        if (
+                            !context.IsKeyPermitted(matchingKey)
+                            || !context.WasKeyAdvertised(matchingKey)
+                        )
+                        {
+                            throw new InvalidOperationException();
+                        }
 
                         var user = default(string);
                         var forwardHostName = default(string);
@@ -669,7 +686,7 @@ namespace dlech.SshAgentLib
                      * SSH_AGENT_FAILURE if the key was malformed.
                      */
 
-                    if (IsLocked)
+                    if (IsLocked || context.IsRestrictedEndpoint)
                     {
                         goto default;
                     }
@@ -793,7 +810,7 @@ namespace dlech.SshAgentLib
                      * start with.
                      */
 
-                    if (IsLocked)
+                    if (IsLocked || context.IsRestrictedEndpoint)
                     {
                         goto default;
                     }
@@ -846,7 +863,7 @@ namespace dlech.SshAgentLib
                      * Remove all SSH-1 or SSH-2 keys.
                      */
 
-                    if (IsLocked)
+                    if (IsLocked || context.IsRestrictedEndpoint)
                     {
                         goto default;
                     }
@@ -868,6 +885,10 @@ namespace dlech.SshAgentLib
                     goto default; // failed
 
                 case Message.SSH_AGENTC_LOCK:
+                    if (context.IsRestrictedEndpoint)
+                    {
+                        goto default;
+                    }
                     try
                     {
                         Lock(messageParser.ReadBlob());
@@ -889,6 +910,10 @@ namespace dlech.SshAgentLib
                     goto default;
 
                 case Message.SSH_AGENTC_UNLOCK:
+                    if (context.IsRestrictedEndpoint)
+                    {
+                        goto default;
+                    }
                     try
                     {
                         Unlock(messageParser.ReadBlob());

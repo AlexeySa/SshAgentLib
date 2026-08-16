@@ -52,6 +52,7 @@ namespace dlech.SshAgentLib
         readonly List<Mono.Unix.UnixClient> activeClients = new List<Mono.Unix.UnixClient>();
         readonly object activeClientsLock = new object();
         bool isDisposed;
+        string socketDisplayName;
 
         public void StartUnixSocket(string socketPath)
         {
@@ -92,6 +93,7 @@ namespace dlech.SshAgentLib
                     Syscall.umask(prevUmask);
                 }
                 listener.Start();
+                socketDisplayName = Path.GetFileName(socketPath);
                 connectionThread = new Thread(AcceptConnections) { Name = "UnixAgent" };
                 connectionThread.Start();
             }
@@ -142,7 +144,9 @@ namespace dlech.SshAgentLib
                     {
                         var context = new ConnectionContext(
                             null,
-                            AgentConnectionType.Unix
+                            AgentConnectionType.Unix,
+                            socketDisplayName,
+                            null
                         );
 
                         try

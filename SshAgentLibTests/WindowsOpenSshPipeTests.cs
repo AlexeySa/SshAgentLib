@@ -72,6 +72,28 @@ namespace dlech.SshAgentLibTests
         }
 
         [Test, NonParallelizable]
+        public void TestDifferentPipeNamesCanRunTogether()
+        {
+            const string customPipeName = "keeagent-test-pipe";
+            using (new WindowsOpenSshPipe((s, p) => { }))
+            using (new WindowsOpenSshPipe(customPipeName, (s, p) => { }))
+            using (var client = new NamedPipeClientStream(customPipeName))
+            {
+                client.Connect(1000);
+                Assert.That(client.IsConnected, Is.True);
+            }
+        }
+
+        [Test]
+        public void TestCustomPipeNameRejectsPaths()
+        {
+            Assert.That(
+                () => new WindowsOpenSshPipe(@"folder\pipe", (s, p) => { }),
+                Throws.TypeOf<System.ArgumentException>()
+            );
+        }
+
+        [Test, NonParallelizable]
         public void TestThatServerStopsListeningWhenDisposed()
         {
             using (new WindowsOpenSshPipe((s, p) => { }))

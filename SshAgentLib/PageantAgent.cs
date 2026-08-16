@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
+using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -56,6 +57,8 @@ namespace dlech.SshAgentLib
         private MsysSocket msysSocket;
         private WslSocket wslSocket;
         private WindowsOpenSshPipe opensshPipe;
+        private readonly Dictionary<string, WindowsOpenSshPipe> restrictedOpenSshPipes =
+            new Dictionary<string, WindowsOpenSshPipe>(StringComparer.OrdinalIgnoreCase);
         private volatile SecurityIdentifier[] pageantAllowedUserSids;
         private readonly Thread winThread;
 
@@ -316,7 +319,12 @@ namespace dlech.SshAgentLib
             cygwinSocket = new CygwinSocket(path, inheritFilePermissions)
             {
                 ConnectionHandler = (stream, process) =>
-                    ConnectionHandler(stream, process, AgentConnectionType.Cygwin),
+                    ConnectionHandler(
+                        stream,
+                        process,
+                        AgentConnectionType.Cygwin,
+                        GetEndpointDisplayName(path)
+                    ),
             };
         }
 
@@ -377,7 +385,12 @@ namespace dlech.SshAgentLib
             msysSocket = new MsysSocket(path, inheritFilePermissions)
             {
                 ConnectionHandler = (stream, process) =>
-                    ConnectionHandler(stream, process, AgentConnectionType.Msys),
+                    ConnectionHandler(
+                        stream,
+                        process,
+                        AgentConnectionType.Msys,
+                        GetEndpointDisplayName(path)
+                    ),
             };
         }
 
@@ -435,7 +448,12 @@ namespace dlech.SshAgentLib
             wslSocket = new WslSocket(
                 path,
                 (stream, process) =>
-                    ConnectionHandler(stream, process, AgentConnectionType.Wsl),
+                    ConnectionHandler(
+                        stream,
+                        process,
+                        AgentConnectionType.Wsl,
+                        GetEndpointDisplayName(path)
+                    ),
                 inheritFilePermissions
             );
         }
@@ -477,9 +495,93 @@ namespace dlech.SshAgentLib
 
             opensshPipe = new WindowsOpenSshPipe(
                 (stream, process) =>
-                    ConnectionHandler(stream, process, AgentConnectionType.WindowsOpenSsh),
+                    ConnectionHandler(
+                        stream,
+                        process,
+                        AgentConnectionType.WindowsOpenSsh,
+                        WindowsOpenSshPipe.DefaultPipeName,
+                        null
+                    ),
                 additionalAllowedIdentitySids
             );
+        }
+
+        /// <summary>
+        /// Starts a read-only Windows OpenSSH pipe restricted to matching keys.
+        /// </summary>
+        public void StartWindowsOpenSshPipe(
+            string pipeName,
+            Func<ISshKey, bool> keyFilter,
+            IEnumerable<SecurityIdentifier> additionalAllowedIdentitySids
+        )
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(null);
+            }
+            if (keyFilter == null)
+            {
+                throw new ArgumentNullException(nameof(keyFilter));
+            }
+            if (string.Equals(
+                pipeName,
+                WindowsOpenSshPipe.DefaultPipeName,
+                StringComparison.OrdinalIgnoreCase
+            ))
+            {
+                throw new ArgumentException("The default pipe name is reserved.", nameof(pipeName));
+            }
+            if (restrictedOpenSshPipes.ContainsKey(pipeName))
+            {
+                return;
+            }
+
+            restrictedOpenSshPipes.Add(
+                pipeName,
+                new WindowsOpenSshPipe(
+                    pipeName,
+                    (stream, process) =>
+                        ConnectionHandler(
+                            stream,
+                            process,
+                            AgentConnectionType.WindowsOpenSsh,
+                            pipeName,
+                            keyFilter
+                        ),
+                    additionalAllowedIdentitySids
+                )
+            );
+        }
+
+        public void StopWindowsOpenSshPipe(string pipeName)
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(null);
+            }
+
+            WindowsOpenSshPipe pipe;
+            if (!restrictedOpenSshPipes.TryGetValue(pipeName, out pipe))
+            {
+                return;
+            }
+
+            pipe.Dispose();
+            restrictedOpenSshPipes.Remove(pipeName);
+        }
+
+        public void StopRestrictedWindowsOpenSshPipes()
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(null);
+            }
+
+            foreach (var pipe in restrictedOpenSshPipes.Values.ToList())
+            {
+                pipe.Dispose();
+            }
+            restrictedOpenSshPipes.Clear();
         }
 
         public void StopWindowsOpenSshPipe()
@@ -567,6 +669,7 @@ namespace dlech.SshAgentLib
             StopMsysSocket();
             StopWslSocket();
             StopWindowsOpenSshPipe();
+            StopRestrictedWindowsOpenSshPipes();
 
             if (hwnd != IntPtr.Zero)
             {
@@ -738,10 +841,12 @@ namespace dlech.SshAgentLib
         private void ConnectionHandler(
             Stream stream,
             Process process,
-            AgentConnectionType agentType
+            AgentConnectionType agentType,
+            string endpointName = null,
+            Func<ISshKey, bool> keyFilter = null
         )
         {
-            var context = new ConnectionContext(process, agentType);
+            var context = new ConnectionContext(process, agentType, endpointName, keyFilter);
 
             try
             {
@@ -772,6 +877,12 @@ namespace dlech.SshAgentLib
 
                 throw;
             }
+        }
+
+        private static string GetEndpointDisplayName(string path)
+        {
+            var name = Path.GetFileName(path);
+            return string.IsNullOrEmpty(name) ? path : name;
         }
 
         #endregion
