@@ -11,8 +11,10 @@ namespace dlech.SshAgentLib
 {
     /// <summary>
     /// Very small thread-safe file logger.
-    /// Default file: %APPDATA%\KeePass\KeeAgent-diag.log (rotated at 10 MiB, one .old copy).
-    /// Override path with env var KEEAGENT_DIAG_LOG; set it to "off" to disable.
+    /// Disabled unless env var KEEAGENT_DIAG_LOG is set (read at startup):
+    /// "1", "on" or "true" -> %APPDATA%\KeePass\KeeAgent-diag.log;
+    /// any other non-empty value except "0", "off" or "false" -> that file path.
+    /// The file is rotated at 10 MiB, keeping one .old copy.
     /// </summary>
     public static class AgentDiagLog
     {
@@ -26,13 +28,13 @@ namespace dlech.SshAgentLib
             try
             {
                 var env = Environment.GetEnvironmentVariable("KEEAGENT_DIAG_LOG");
-                if (string.Equals(env, "off", StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(env) || IsAny(env, "0", "off", "false"))
                 {
                     path = null;
                     return;
                 }
-                path = !string.IsNullOrWhiteSpace(env)
-                    ? env
+                path = !IsAny(env, "1", "on", "true")
+                    ? env.Trim()
                     : Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                         "KeePass",
@@ -44,6 +46,18 @@ namespace dlech.SshAgentLib
             {
                 path = null;
             }
+        }
+
+        private static bool IsAny(string value, params string[] options)
+        {
+            foreach (var option in options)
+            {
+                if (string.Equals(value.Trim(), option, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static string FilePath => path;
