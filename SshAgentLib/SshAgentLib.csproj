@@ -88,6 +88,7 @@
     <Compile Include="Extension\DestinationConstraint.cs" />
     <Compile Include="Extension\SessionBind.cs" />
     <Compile Include="AgentClient.cs" />
+    <Compile Include="AgentDiagLog.cs" />
     <Compile Include="Agent.cs" />
     <Compile Include="AgentFailureException.cs" />
     <Compile Include="AgentLockedException.cs" />
